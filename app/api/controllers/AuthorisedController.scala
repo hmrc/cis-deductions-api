@@ -19,6 +19,9 @@ package api.controllers
 import api.config.{AppConfig, ConfigFeatureSwitches}
 import api.models.auth.UserDetails
 import api.models.errors.MtdError
+import api.controllers.RequestContext.CorrelationIdKey
+import api.controllers.ResultHeaders.*
+import api.utils.IdGenerator
 import api.services.{EnrolmentsAuthService, MtdIdLookupService}
 import play.api.mvc.*
 import uk.gov.hmrc.http.HeaderCarrier
@@ -35,15 +38,14 @@ abstract class AuthorisedController(
 
   val authService: EnrolmentsAuthService
   val lookupService: MtdIdLookupService
+  val idGenerator: IdGenerator
 
   val endpointName: String
 
-  lazy val supportingAgentsAccessControlEnabled: Boolean = ConfigFeatureSwitches().supportingAgentsAccessControlEnabled
+  private lazy val supportingAgentsAccessControlEnabled: Boolean = ConfigFeatureSwitches().supportingAgentsAccessControlEnabled
 
-  lazy private val endpointAllowsSupportingAgents: Boolean = {
-    supportingAgentsAccessControlEnabled &&
-    appConfig.endpointAllowsSupportingAgents(endpointName)
-  }
+  lazy private val endpointAllowsSupportingAgents: Boolean =
+    supportingAgentsAccessControlEnabled && appConfig.endpointAllowsSupportingAgents(endpointName)
 
   def authorisedAction(nino: String): ActionBuilder[UserRequest, AnyContent] = new ActionBuilder[UserRequest, AnyContent] {
 
@@ -55,8 +57,7 @@ abstract class AuthorisedController(
         mtdId: String,
         request: Request[A],
         block: UserRequest[A] => Future[Result]
-    )(using headerCarrier: HeaderCarrier): Future[Result] = {
-
+    )(using headerCarrier: HeaderCarrier, correlationId: String): Future[Result] = {
       authService.authorised(mtdId, endpointAllowsSupportingAgents).flatMap[Result] {
         case Right(userDetails) =>
           block(UserRequest(userDetails, request))
@@ -69,15 +70,21 @@ abstract class AuthorisedController(
 
       given headerCarrier: HeaderCarrier = hc(request)
 
+      implicit val correlationId: String = request.attrs.get(CorrelationIdKey).getOrElse(idGenerator.generateCorrelationId)
+
+      val requestWithCorrelationId: Request[A] = request.addAttr(CorrelationIdKey, correlationId)
+
       lookupService.lookup(nino).flatMap[Result] {
         case Right(mtdId) =>
-          invokeBlockWithAuthCheck(mtdId, request, block)
+          invokeBlockWithAuthCheck(mtdId, requestWithCorrelationId, block)
         case Left(mtdError) =>
           errorResponse(mtdError)
       }
     }
 
-    private def errorResponse[A](mtdError: MtdError): Future[Result] = Future.successful(Status(mtdError.httpStatus)(mtdError.asJson))
+    private def errorResponse[A](mtdError: MtdError)(implicit correlationId: String): Future[Result] =
+      Future.successful(Status(mtdError.httpStatus)(mtdError.asJson).withStandardApiHeaders(correlationId))
+
   }
 
 }

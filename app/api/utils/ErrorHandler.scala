@@ -16,11 +16,12 @@
 
 package api.utils
 
+import api.controllers.RequestContext.CorrelationIdKey
+import api.controllers.ResultHeaders.withStandardApiHeaders
 import api.models.errors.*
 import api.routing.Versions
 import play.api.*
 import play.api.http.Status.*
-import play.api.libs.json.Json
 import play.api.mvc.*
 import play.api.mvc.Results.*
 import uk.gov.hmrc.auth.core.AuthorisationException
@@ -37,7 +38,8 @@ import scala.concurrent.*
 class ErrorHandler @Inject() (
     config: Configuration,
     auditConnector: AuditConnector,
-    httpAuditEvent: HttpAuditEvent
+    httpAuditEvent: HttpAuditEvent,
+    idGenerator: IdGenerator
 )(using ec: ExecutionContext)
     extends JsonErrorHandler(auditConnector, httpAuditEvent, config) {
 
@@ -45,25 +47,31 @@ class ErrorHandler @Inject() (
 
   private val logger: Logger = Logger(this.getClass)
 
+  private def correlationIdFrom(request: RequestHeader): String = {
+    request.attrs.get(CorrelationIdKey).getOrElse(idGenerator.generateCorrelationId)
+  }
+
   override def onClientError(request: RequestHeader, statusCode: Int, message: String): Future[Result] = {
 
     given HeaderCarrier = HeaderCarrierConverter.fromRequestAndSession(request, request.session)
+
+    val correlationId: String = correlationIdFrom(request)
 
     logger.warn(
       message = s"[ErrorHandler][onClientError] error in version " +
         s"${versionIfSpecified(request)}, " +
         s"for (${request.method}) [${request.uri}] with status: " +
-        s" $statusCode and message: $message")
+        s" $statusCode, correlationId: $correlationId and message: $message")
 
-    statusCode match {
+    val result: Result = statusCode match {
 
       case BAD_REQUEST =>
         auditConnector.sendEvent(dataEvent("ServerValidationError", "Request bad format exception", request))
-        Future.successful(BadRequest(BadRequestError.asJson))
+        BadRequest(BadRequestError.asJson)
 
       case NOT_FOUND =>
         auditConnector.sendEvent(dataEvent("ResourceNotFound", "Resource Endpoint Not Found", request))
-        Future.successful(NotFound(NotFoundError.asJson))
+        NotFound(NotFoundError.asJson)
 
       case _ =>
         val errorCode = statusCode match {
@@ -82,8 +90,9 @@ class ErrorHandler @Inject() (
           )
         )
 
-        Future.successful(Status(errorCode.httpStatus)(errorCode.asJson))
+        Status(errorCode.httpStatus)(errorCode.asJson)
     }
+    Future.successful(result.withStandardApiHeaders(correlationId))
   }
 
   private def versionIfSpecified(request: RequestHeader): String = Versions.getFromRequest(request).map(_.name).getOrElse("<unspecified>")
@@ -91,10 +100,12 @@ class ErrorHandler @Inject() (
   override def onServerError(request: RequestHeader, ex: Throwable): Future[Result] = {
     given HeaderCarrier = HeaderCarrierConverter.fromRequestAndSession(request, request.session)
 
+    val correlationId: String = correlationIdFrom(request)
+
     logger.warn(
       message = s"[ErrorHandler][onServerError] Internal server error in version " +
         s"${versionIfSpecified(request)}, " +
-        s"for (${request.method}) [${request.uri}] -> ",
+        s"for (${request.method}) [${request.uri}] with correlationId: $correlationId -> ",
       ex
     )
 
@@ -124,7 +135,7 @@ class ErrorHandler @Inject() (
       )
     )
 
-    Future.successful(Status(errorCode.httpStatus)(Json.toJson(errorCode)))
+    Future.successful(Status(errorCode.httpStatus)(errorCode.asJson).withStandardApiHeaders(correlationId))
   }
 
 }
