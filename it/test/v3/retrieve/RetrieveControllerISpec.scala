@@ -43,6 +43,7 @@ class RetrieveControllerISpec extends IntegrationBaseSpec {
 
         response.status shouldBe OK
         response.header("Content-Type") shouldBe Some("application/json")
+        response.header("X-CorrelationId").nonEmpty shouldBe true
         response.json shouldBe singleDeductionJson(fromDate, toDate)
       }
 
@@ -60,6 +61,7 @@ class RetrieveControllerISpec extends IntegrationBaseSpec {
 
         response.status shouldBe OK
         response.header("Content-Type") shouldBe Some("application/json")
+        response.header("X-CorrelationId").nonEmpty shouldBe true
         response.json shouldBe singleDeductionWithoutIdsJson
       }
 
@@ -76,6 +78,7 @@ class RetrieveControllerISpec extends IntegrationBaseSpec {
         val response: WSResponse = await(mtdRequest.get())
         response.status shouldBe OK
         response.header("Content-Type") shouldBe Some("application/json")
+        response.header("X-CorrelationId").nonEmpty shouldBe true
         response.json shouldBe singleDeductionJson(fromDate, toDate)
       }
     }
@@ -97,6 +100,7 @@ class RetrieveControllerISpec extends IntegrationBaseSpec {
           val response: WSResponse = await(mtdRequest.get())
           response.status shouldBe expectedStatus
           response.json shouldBe expectedBody.asJson
+          response.header("X-CorrelationId").nonEmpty shouldBe true
         }
       }
 
@@ -109,6 +113,7 @@ class RetrieveControllerISpec extends IntegrationBaseSpec {
           val response: WSResponse = await(mtdRequest.get())
           response.status shouldBe expectedStatus
           response.json shouldBe expectedBody.asJson
+          response.header("X-CorrelationId").nonEmpty shouldBe true
         }
       }
     }
@@ -125,6 +130,7 @@ class RetrieveControllerISpec extends IntegrationBaseSpec {
           response.json shouldBe expectedBody.asJson
           response.status shouldBe expectedStatus
           response.header("Content-Type") shouldBe Some("application/json")
+          response.header("X-CorrelationId").nonEmpty shouldBe true
         }
       }
 
@@ -137,6 +143,7 @@ class RetrieveControllerISpec extends IntegrationBaseSpec {
           response.json shouldBe expectedBody.asJson
           response.status shouldBe expectedStatus
           response.header("Content-Type") shouldBe Some("application/json")
+          response.header("X-CorrelationId").nonEmpty shouldBe true
         }
       }
 

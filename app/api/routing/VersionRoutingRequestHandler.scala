@@ -45,11 +45,11 @@ class VersionRoutingRequestHandler @Inject() (versionRoutingMap: VersionRoutingM
       filters = filters.filters
     ) {
 
-  private def unsupportedVersionAction(using correlationId: String): Action[AnyContent] = {
+  private def unsupportedVersionAction(implicit correlationId: String): Action[AnyContent] = {
     action(Results.NotFound(UnsupportedVersionError.asJson).withStandardApiHeaders(correlationId))
   }
 
-  private def invalidAcceptHeaderError(using correlationId: String): Action[AnyContent] = {
+  private def invalidAcceptHeaderError(implicit correlationId: String): Action[AnyContent] = {
     action(Results.NotAcceptable(InvalidAcceptHeaderError.asJson).withStandardApiHeaders(correlationId))
   }
 

@@ -74,6 +74,7 @@ class CreateControllerISpec extends IntegrationBaseSpec with JsonErrorValidators
             val response: WSResponse = await(request().post(body))
             response.status shouldBe expectedStatus
             response.json shouldBe expectedBody.asJson
+            response.header("X-CorrelationId").nonEmpty shouldBe true
             response.header("Content-Type") shouldBe Some("application/json")
           }
         }
